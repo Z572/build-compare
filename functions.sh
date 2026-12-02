@@ -315,6 +315,22 @@ function trim_section() {
   fi
 }
 
+# Normalize VERSION-RELEASE pins inside RPM rich dependencies, e.g.
+# (acl = 2.3.2-10.75.or and langpacks-sv).  Both old and new own EVRs are
+# substituted on both sides so that a release-only rebuild stays symmetric.
+# Handles optional whitespace, all relational operators and an optional epoch.
+function trim_richdep_versions()
+{
+  sed -e "
+    /^(/ {
+      s,\([=<>]\+[[:space:]]*\)\([0-9]\+:\)\?${version_release_old_regex_l}\([[:space:])]\),\1\2@VERSION@-@RELEASE_LONG@\3,g
+      s,\([=<>]\+[[:space:]]*\)\([0-9]\+:\)\?${version_release_new_regex_l}\([[:space:])]\),\1\2@VERSION@-@RELEASE_LONG@\3,g
+      s,\([=<>]\+[[:space:]]*\)\([0-9]\+:\)\?${version_release_old_regex_s}\([[:space:])]\),\1\2@VERSION@-@RELEASE_SHORT@\3,g
+      s,\([=<>]\+[[:space:]]*\)\([0-9]\+:\)\?${version_release_new_regex_s}\([[:space:])]\),\1\2@VERSION@-@RELEASE_SHORT@\3,g
+    }
+  "
+}
+
 # Compare just the rpm meta data of two rpms
 # Returns:
 # 0 in case of same content
@@ -398,8 +414,8 @@ function cmp_rpm_meta ()
     [ "x$(get_value QF_SOURCERPM $rpm_meta_new)" == "x(none)" ] && is_sourcerpm=1 || is_sourcerpm=0
 
     # FIXME: PROVIDE needs to be handled independent from the other tags
-    get_value QF_PROVIDES $rpm_meta_old | trim_section ${is_sourcerpm} 'PROVIDE' | trim_release_old | sort > $file1
-    get_value QF_PROVIDES $rpm_meta_new | trim_section ${is_sourcerpm} 'PROVIDE' | trim_release_new | sort > $file2
+    get_value QF_PROVIDES $rpm_meta_old | trim_section ${is_sourcerpm} 'PROVIDE' | trim_release_old | trim_richdep_versions | sort > $file1
+    get_value QF_PROVIDES $rpm_meta_new | trim_section ${is_sourcerpm} 'PROVIDE' | trim_release_new | trim_richdep_versions | sort > $file2
     if ! comp_file PROVIDES $file1 $file2 $rpm_meta_old $rpm_meta_new; then
       rm -rf "$tmpdir"
       return 1
